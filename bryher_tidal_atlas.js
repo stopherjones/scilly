@@ -1,19 +1,20 @@
-const TILE_IDS = [
+const SOURCE_TILE_IDS = [
   'SV8713', 'SV8813', 'SV8913',
   'SV8714', 'SV8814', 'SV8914',
   'SV8715', 'SV8815', 'SV8915'
 ];
-const TILE_SIZE = 1010;
-const TILE_STEP = 1000;
-const TILE_COUNT = 3;
-const SOURCE_SIZE = TILE_STEP * (TILE_COUNT - 1) + TILE_SIZE;
-const GRID_SIZE = Math.floor((SOURCE_SIZE - 1) / 2) + 1;
-const OUTPUT_SIZE = 1200;
+// Crop bounds are 1 m cell offsets in the original 3 km mosaic.
+const CROP_WIDTH = 1531;
+const CROP_HEIGHT = 1906;
+const CROP_COL_START = 690;
+const CROP_ROW_START = 420;
+const CROP_X = 87685.5;
+const CROP_Y = 13679.5;
+const GRID_WIDTH = Math.floor((CROP_WIDTH - 1) / 2) + 1;
+const GRID_HEIGHT = Math.floor((CROP_HEIGHT - 1) / 2) + 1;
+const OUTPUT_WIDTH = 1200;
+const OUTPUT_HEIGHT = 1494;
 const CELL_SIZE = 1;
-const BASE_EASTING = 87;
-const BASE_NORTHING = 13;
-const BASE_X = 86995.5;
-const BASE_Y = 12995.5;
 const LAT_ZERO_MAOD = -2.91; // Edit this: mAOD height when forecast level is 0 m LAT.
 const EXPECTED_STATION_ID = 'ticon/st_marys-stm-gbr-da_idh';
 const EXPECTED_DATUM = 'LAT';
@@ -30,10 +31,10 @@ const EA_AOD_DATUM = 'http://environment.data.gov.uk/flood-monitoring/def/core/d
 const LIVE_REFRESH_MS = 5 * 60 * 1000;
 const IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?' +
   new URLSearchParams({
-    bbox: '86995,12995,90005,16005',
+    bbox: '87685,13679,89216,15585',
     bboxSR: '27700',
     imageSR: '27700',
-    size: `${OUTPUT_SIZE},${OUTPUT_SIZE}`,
+    size: `${OUTPUT_WIDTH},${OUTPUT_HEIGHT}`,
     format: 'jpg',
     f: 'image'
   });
@@ -45,12 +46,12 @@ const SURFACES = {
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d', {willReadFrequently: true});
 const terrainCanvas = document.createElement('canvas');
-terrainCanvas.width = OUTPUT_SIZE;
-terrainCanvas.height = OUTPUT_SIZE;
+terrainCanvas.width = OUTPUT_WIDTH;
+terrainCanvas.height = OUTPUT_HEIGHT;
 const terrainCtx = terrainCanvas.getContext('2d', {willReadFrequently: true});
 const contourCanvas = document.createElement('canvas');
-contourCanvas.width = OUTPUT_SIZE;
-contourCanvas.height = OUTPUT_SIZE;
+contourCanvas.width = OUTPUT_WIDTH;
+contourCanvas.height = OUTPUT_HEIGHT;
 const contourCtx = contourCanvas.getContext('2d');
 const sourceSelect = document.getElementById('source');
 const basemapSelect = document.getElementById('basemap');
@@ -62,6 +63,8 @@ const metadataLinks = document.getElementById('metadataLinks');
 const forecastCanvas = document.getElementById('forecastChart');
 const forecastCtx = forecastCanvas.getContext('2d');
 const forecastTime = document.getElementById('forecastTime');
+const nextHighTideButton = document.getElementById('nextHighTide');
+const nextLowTideButton = document.getElementById('nextLowTide');
 const forecastStatus = document.getElementById('forecastStatus');
 const forecastAt = document.getElementById('forecastAt');
 const liveLevel = document.getElementById('liveLevel');
@@ -91,8 +94,8 @@ let showQuays = true;
 let showLandmarks = true;
 let showNames = true;
 
-canvas.width = OUTPUT_SIZE;
-canvas.height = OUTPUT_SIZE;
+canvas.width = OUTPUT_WIDTH;
+canvas.height = OUTPUT_HEIGHT;
 datumOffsetLabel.textContent = LAT_ZERO_MAOD.toFixed(2);
 
 function setStatus(message, isError) {
@@ -132,6 +135,29 @@ function updateForecastSelection() {
     document.getElementById('level').value = mapHeight.toFixed(2);
     render();
   }
+}
+
+function updateTideQuickButtons() {
+  if (!forecast) return;
+  for (const [type, button] of [['high', nextHighTideButton], ['low', nextLowTideButton]]) {
+    const next = forecast.extremes.find(tide =>
+      tide.type === type && Date.parse(forecast.timeline[tide.index].time) > Date.now()
+    );
+    button.disabled = !next;
+    button.dataset.index = next ? String(next.index) : '';
+    button.textContent = next
+      ? `Next ${type} · ${formatForecastTime(forecast.timeline[next.index].time, {
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+      })}`
+      : `No upcoming ${type} tide`;
+  }
+}
+
+function selectForecastIndex(index) {
+  forecastTime.value = String(index);
+  setForecastMode();
 }
 
 function setForecastMode() {
@@ -192,6 +218,16 @@ function drawForecastChart() {
   forecastCtx.lineWidth = 2;
   forecastCtx.stroke();
 
+  for (const tide of forecast.extremes) {
+    forecastCtx.fillStyle = tide.type === 'high' ? '#b96c45' : '#2b7882';
+    forecastCtx.beginPath();
+    forecastCtx.arc(pointX(tide.index), pointY(values[tide.index]), 4.5, 0, Math.PI * 2);
+    forecastCtx.fill();
+    forecastCtx.strokeStyle = '#fffdf8';
+    forecastCtx.lineWidth = 1.5;
+    forecastCtx.stroke();
+  }
+
   const selectedIndex = Number(forecastTime.value);
   const selectedX = pointX(selectedIndex);
   const selectedY = pointY(values[selectedIndex]);
@@ -250,7 +286,15 @@ async function loadForecast() {
       }
     }
 
-    forecast = {timeline};
+    const extremes = [];
+    for (let index = 1; index < timeline.length - 1; index += 1) {
+      const previous = timeline[index - 1].level;
+      const current = timeline[index].level;
+      const next = timeline[index + 1].level;
+      if (current > previous && current >= next) extremes.push({index, type: 'high'});
+      else if (current < previous && current <= next) extremes.push({index, type: 'low'});
+    }
+    forecast = {timeline, extremes};
     forecastTimezone = result.station.timezone || forecastTimezone;
     document.getElementById('forecastCredits').textContent =
       result.station.attribution || 'Slackwater database; TICON-4, licensed CC BY 4.0.';
@@ -263,6 +307,7 @@ async function loadForecast() {
     }
     forecastTime.max = String(timeline.length - 1);
     forecastTime.value = String(nearestIndex);
+    updateTideQuickButtons();
     useForecastButton.disabled = false;
     playButton.disabled = false;
     stopButton.disabled = false;
@@ -388,60 +433,9 @@ function readHeader(lines, filename) {
   return header;
 }
 
-async function loadTile(tileId, surface, grid) {
-  const {suffix} = SURFACES[surface];
-  const filename = `${tileId}_20150618${suffix}.asc`;
-  const response = await fetch(`data/lidar/${filename}`);
-  if (!response.ok) {
-    throw new Error(`Could not load data/lidar/${filename} (HTTP ${response.status}).`);
-  }
-
-  const lines = (await response.text()).split(/\r?\n/);
-  const header = readHeader(lines, filename);
-  const easting = Number(tileId.slice(2, 4));
-  const northing = Number(tileId.slice(4, 6));
-  const columnOffset = (easting - BASE_EASTING) * TILE_STEP;
-  const rowOffset = (BASE_NORTHING + TILE_COUNT - 1 - northing) * TILE_STEP;
-  const expectedX = BASE_X + columnOffset;
-  const expectedY = BASE_Y + (northing - BASE_NORTHING) * TILE_STEP;
-
-  if (
-    header.ncols !== TILE_SIZE ||
-    header.nrows !== TILE_SIZE ||
-    header.cellsize !== CELL_SIZE ||
-    Math.abs(header.xllcenter - expectedX) > 0.001 ||
-    Math.abs(header.yllcenter - expectedY) > 0.001
-  ) {
-    throw new Error(`${filename} does not match the expected 1 m tile grid.`);
-  }
-
-  for (let sourceRow = 0; sourceRow < TILE_SIZE; sourceRow += 1) {
-    const values = lines[sourceRow + 6].trim().split(/\s+/);
-    if (values.length !== TILE_SIZE) {
-      throw new Error(`${filename} row ${sourceRow + 1} has ${values.length} values; expected ${TILE_SIZE}.`);
-    }
-
-    const mosaicRow = rowOffset + sourceRow;
-    if (mosaicRow % 2 !== 0) continue;
-    const destinationRow = (mosaicRow / 2) * GRID_SIZE;
-
-    for (let column = 0; column < TILE_SIZE; column += 1) {
-      const mosaicColumn = columnOffset + column;
-      if (mosaicColumn % 2 !== 0) continue;
-
-      const value = Number(values[column]);
-      if (!Number.isFinite(value)) {
-        throw new Error(`${filename} contains a non-numeric elevation at row ${sourceRow + 1}.`);
-      }
-      if (value !== header.nodata_value) {
-        grid[destinationRow + mosaicColumn / 2] = value;
-      }
-    }
-  }
-}
-
 function buildContours(grid) {
-  const scale = (OUTPUT_SIZE - 1) / (GRID_SIZE - 1);
+  const scaleX = (OUTPUT_WIDTH - 1) / (GRID_WIDTH - 1);
+  const scaleY = (OUTPUT_HEIGHT - 1) / (GRID_HEIGHT - 1);
   let minimum = Infinity;
   let maximum = -Infinity;
   for (let index = 0; index < grid.length; index += 1) {
@@ -453,18 +447,18 @@ function buildContours(grid) {
   }
   if (!Number.isFinite(minimum)) return;
 
-  contourCtx.clearRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+  contourCtx.clearRect(0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
   const firstLevel = Math.ceil(minimum / 5) * 5;
   for (let level = firstLevel; level <= maximum; level += 5) {
     contourCtx.beginPath();
     const points = new Float32Array(8);
-    for (let y = 0; y < GRID_SIZE - 1; y += 1) {
-      for (let x = 0; x < GRID_SIZE - 1; x += 1) {
-        const index = y * GRID_SIZE + x;
+    for (let y = 0; y < GRID_HEIGHT - 1; y += 1) {
+      for (let x = 0; x < GRID_WIDTH - 1; x += 1) {
+        const index = y * GRID_WIDTH + x;
         const topLeft = grid[index];
         const topRight = grid[index + 1];
-        const bottomRight = grid[index + GRID_SIZE + 1];
-        const bottomLeft = grid[index + GRID_SIZE];
+        const bottomRight = grid[index + GRID_WIDTH + 1];
+        const bottomLeft = grid[index + GRID_WIDTH];
         if (
           !Number.isFinite(topLeft) ||
           !Number.isFinite(topRight) ||
@@ -495,12 +489,12 @@ function buildContours(grid) {
         }
 
         if (count >= 4) {
-          contourCtx.moveTo(points[0] * scale, points[1] * scale);
-          contourCtx.lineTo(points[2] * scale, points[3] * scale);
+          contourCtx.moveTo(points[0] * scaleX, points[1] * scaleY);
+          contourCtx.lineTo(points[2] * scaleX, points[3] * scaleY);
         }
         if (count === 8) {
-          contourCtx.moveTo(points[4] * scale, points[5] * scale);
-          contourCtx.lineTo(points[6] * scale, points[7] * scale);
+          contourCtx.moveTo(points[4] * scaleX, points[5] * scaleY);
+          contourCtx.lineTo(points[6] * scaleX, points[7] * scaleY);
         }
       }
     }
@@ -513,7 +507,7 @@ function buildContours(grid) {
 function setMetadataLinks(surface) {
   const {suffix} = SURFACES[surface];
   metadataLinks.replaceChildren();
-  for (const tileId of TILE_IDS) {
+  for (const tileId of SOURCE_TILE_IDS) {
     const link = document.createElement('a');
     link.href = `metadata/lidar/${tileId}_20150618${suffix}.asc.xml`;
     link.textContent = tileId;
@@ -526,21 +520,51 @@ function setMetadataLinks(surface) {
 async function loadSurface(surface) {
   const {label} = SURFACES[surface];
   sourceSelect.disabled = true;
-  setStatus(`Loading ${label.toLowerCase()} elevations from nine 1 m ASCII grids…`);
+  setStatus(`Loading the cropped ${label.toLowerCase()} elevation grid…`);
   try {
-    const nextElevation = new Float32Array(GRID_SIZE * GRID_SIZE);
+    const filename = `bryher_channel_20150618${SURFACES[surface].suffix}.asc`;
+    const response = await fetch(`data/lidar/${filename}`);
+    if (!response.ok) {
+      throw new Error(`Could not load data/lidar/${filename} (HTTP ${response.status}).`);
+    }
+    const lines = (await response.text()).split(/\r?\n/);
+    const header = readHeader(lines, filename);
+    if (
+      header.ncols !== CROP_WIDTH ||
+      header.nrows !== CROP_HEIGHT ||
+      header.cellsize !== CELL_SIZE ||
+      Math.abs(header.xllcenter - CROP_X) > 0.001 ||
+      Math.abs(header.yllcenter - CROP_Y) > 0.001
+    ) {
+      throw new Error(`${filename} does not match the expected cropped 1 m grid.`);
+    }
+
+    const nextElevation = new Float32Array(GRID_WIDTH * GRID_HEIGHT);
     nextElevation.fill(Number.NaN);
-    for (const tileId of TILE_IDS) {
-      await loadTile(tileId, surface, nextElevation);
+    for (let sourceRow = 0; sourceRow < CROP_HEIGHT; sourceRow += 2) {
+      const values = lines[sourceRow + 6].trim().split(/\s+/);
+      if (values.length !== CROP_WIDTH) {
+        throw new Error(`${filename} row ${sourceRow + 1} has ${values.length} values; expected ${CROP_WIDTH}.`);
+      }
+      const destinationRow = sourceRow / 2;
+      for (let column = 0; column < CROP_WIDTH; column += 2) {
+        const value = Number(values[column]);
+        if (!Number.isFinite(value)) {
+          throw new Error(`${filename} contains a non-numeric elevation at row ${sourceRow + 1}.`);
+        }
+        if (value !== header.nodata_value) {
+          nextElevation[destinationRow * GRID_WIDTH + column / 2] = value;
+        }
+      }
     }
 
     elevation = nextElevation;
     activeSurface = surface;
-    surfaceLabel.textContent = `${label} elevation · 1 m source, 2 m display sample`;
+    surfaceLabel.textContent = `${label} elevation · cropped to the marked area`;
     setMetadataLinks(surface);
     buildContours(elevation);
     render();
-    setStatus(`Loaded all nine ${label.toLowerCase()} tiles from data/lidar.`);
+    setStatus(`Loaded the cropped ${label.toLowerCase()} survey grid from data/lidar.`);
   } catch (error) {
     sourceSelect.value = activeSurface;
     setStatus(`${error.message} Serve or host this page over HTTP/HTTPS so it can read data/ and metadata/.`, true);
@@ -554,16 +578,17 @@ function render() {
   if (!elevation) return;
   const level = Number(document.getElementById('level').value);
   document.getElementById('levelText').textContent = `${level >= 0 ? '+' : ''}${level.toFixed(2)} mAOD`;
-  const image = terrainCtx.createImageData(OUTPUT_SIZE, OUTPUT_SIZE);
+  const image = terrainCtx.createImageData(OUTPUT_WIDTH, OUTPUT_HEIGHT);
   const pixels = image.data;
-  const sampleScale = (GRID_SIZE - 1) / (OUTPUT_SIZE - 1);
+  const sampleScaleX = (GRID_WIDTH - 1) / (OUTPUT_WIDTH - 1);
+  const sampleScaleY = (GRID_HEIGHT - 1) / (OUTPUT_HEIGHT - 1);
 
-  for (let y = 0; y < OUTPUT_SIZE; y += 1) {
-    const sourceY = Math.round(y * sampleScale);
-    for (let x = 0; x < OUTPUT_SIZE; x += 1) {
-      const sourceX = Math.round(x * sampleScale);
-      const index = sourceY * GRID_SIZE + sourceX;
-      const pixel = (y * OUTPUT_SIZE + x) * 4;
+  for (let y = 0; y < OUTPUT_HEIGHT; y += 1) {
+    const sourceY = Math.round(y * sampleScaleY);
+    for (let x = 0; x < OUTPUT_WIDTH; x += 1) {
+      const sourceX = Math.round(x * sampleScaleX);
+      const index = sourceY * GRID_WIDTH + sourceX;
+      const pixel = (y * OUTPUT_WIDTH + x) * 4;
       const height = elevation[index];
       if (!Number.isFinite(height)) {
         pixels[pixel] = 242;
@@ -591,14 +616,14 @@ function render() {
 
       if (
         sourceX > 0 &&
-        sourceX < GRID_SIZE - 1 &&
+        sourceX < GRID_WIDTH - 1 &&
         sourceY > 0 &&
-        sourceY < GRID_SIZE - 1
+        sourceY < GRID_HEIGHT - 1
       ) {
         const left = elevation[index - 1];
         const right = elevation[index + 1];
-        const above = elevation[index - GRID_SIZE];
-        const below = elevation[index + GRID_SIZE];
+        const above = elevation[index - GRID_WIDTH];
+        const below = elevation[index + GRID_WIDTH];
         if (
           Number.isFinite(left) &&
           Number.isFinite(right) &&
@@ -614,9 +639,9 @@ function render() {
 
       const waterEdge = height <= level && (
         (sourceX > 0 && Number.isFinite(elevation[index - 1]) && elevation[index - 1] > level) ||
-        (sourceX < GRID_SIZE - 1 && Number.isFinite(elevation[index + 1]) && elevation[index + 1] > level) ||
-        (sourceY > 0 && Number.isFinite(elevation[index - GRID_SIZE]) && elevation[index - GRID_SIZE] > level) ||
-        (sourceY < GRID_SIZE - 1 && Number.isFinite(elevation[index + GRID_SIZE]) && elevation[index + GRID_SIZE] > level)
+        (sourceX < GRID_WIDTH - 1 && Number.isFinite(elevation[index + 1]) && elevation[index + 1] > level) ||
+        (sourceY > 0 && Number.isFinite(elevation[index - GRID_WIDTH]) && elevation[index - GRID_WIDTH] > level) ||
+        (sourceY < GRID_HEIGHT - 1 && Number.isFinite(elevation[index + GRID_WIDTH]) && elevation[index + GRID_WIDTH] > level)
       );
       if (waterEdge) color = [18, 77, 96];
       pixels[pixel] = color[0];
@@ -629,7 +654,7 @@ function render() {
   }
 
   terrainCtx.putImageData(image, 0, 0);
-  ctx.clearRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+  ctx.clearRect(0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
   ctx.drawImage(terrainCanvas, 0, 0);
   ctx.drawImage(contourCanvas, 0, 0);
   drawMapFurniture();
@@ -754,11 +779,12 @@ function drawLandmark(x, y, symbol, label, dx, dy) {
 
 function drawMapFurniture() {
   ctx.save();
-  const scale = (OUTPUT_SIZE - 1) / (GRID_SIZE - 1);
-  const tileX = TILE_STEP / 2;
+  const scaleX = (OUTPUT_WIDTH - 1) / (GRID_WIDTH - 1);
+  const scaleY = (OUTPUT_HEIGHT - 1) / (GRID_HEIGHT - 1);
+  const tileX = 1000 / 2;
   const mapPoint = (x, y) => ({
-    x: (tileX + x / 2) * scale,
-    y: (y / 2) * scale
+    x: (tileX + x / 2 - CROP_COL_START / 2) * scaleX,
+    y: (y / 2 - CROP_ROW_START / 2) * scaleY
   });
 
   if (showQuays) {
@@ -772,38 +798,38 @@ function drawMapFurniture() {
     drawLandmark(church.x, church.y, '✚', 'All Saints’ Church', 18, -55);
   }
 
-  const scaleLength = 50 * scale;
+  const scaleLength = 50 * scaleX;
   ctx.fillStyle = 'rgba(250,247,239,.86)';
-  ctx.fillRect(22, OUTPUT_SIZE - 76, scaleLength + 60, 54);
+  ctx.fillRect(22, OUTPUT_HEIGHT - 76, scaleLength + 60, 54);
   ctx.strokeStyle = '#655b49';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(36, OUTPUT_SIZE - 47);
-  ctx.lineTo(36 + scaleLength, OUTPUT_SIZE - 47);
-  ctx.moveTo(36, OUTPUT_SIZE - 53);
-  ctx.lineTo(36, OUTPUT_SIZE - 41);
-  ctx.moveTo(36 + scaleLength, OUTPUT_SIZE - 53);
-  ctx.lineTo(36 + scaleLength, OUTPUT_SIZE - 41);
+  ctx.moveTo(36, OUTPUT_HEIGHT - 47);
+  ctx.lineTo(36 + scaleLength, OUTPUT_HEIGHT - 47);
+  ctx.moveTo(36, OUTPUT_HEIGHT - 53);
+  ctx.lineTo(36, OUTPUT_HEIGHT - 41);
+  ctx.moveTo(36 + scaleLength, OUTPUT_HEIGHT - 53);
+  ctx.lineTo(36 + scaleLength, OUTPUT_HEIGHT - 41);
   ctx.stroke();
   ctx.fillStyle = '#514838';
   ctx.font = '14px Georgia';
-  ctx.fillText('100 m', 40, OUTPUT_SIZE - 57);
+  ctx.fillText('100 m', 40, OUTPUT_HEIGHT - 57);
 
   ctx.fillStyle = 'rgba(250,247,239,.86)';
-  ctx.fillRect(OUTPUT_SIZE - 74, 16, 58, 86);
+  ctx.fillRect(OUTPUT_WIDTH - 74, 16, 58, 86);
   ctx.strokeStyle = '#514838';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(OUTPUT_SIZE - 45, 82);
-  ctx.lineTo(OUTPUT_SIZE - 45, 38);
-  ctx.lineTo(OUTPUT_SIZE - 57, 55);
-  ctx.moveTo(OUTPUT_SIZE - 45, 38);
-  ctx.lineTo(OUTPUT_SIZE - 33, 55);
+  ctx.moveTo(OUTPUT_WIDTH - 45, 82);
+  ctx.lineTo(OUTPUT_WIDTH - 45, 38);
+  ctx.lineTo(OUTPUT_WIDTH - 57, 55);
+  ctx.moveTo(OUTPUT_WIDTH - 45, 38);
+  ctx.lineTo(OUTPUT_WIDTH - 33, 55);
   ctx.stroke();
   ctx.fillStyle = '#514838';
   ctx.font = 'bold 17px Georgia';
   ctx.textAlign = 'center';
-  ctx.fillText('N', OUTPUT_SIZE - 45, 31);
+  ctx.fillText('N', OUTPUT_WIDTH - 45, 31);
   ctx.restore();
 }
 
@@ -830,11 +856,40 @@ forecastTime.addEventListener('input', updateForecastSelection);
 forecastCanvas.addEventListener('click', event => {
   if (!forecast) return;
   const bounds = forecastCanvas.getBoundingClientRect();
-  const x = (event.clientX - bounds.left) / bounds.width;
-  const index = Math.round(clamp(x, 0, 1) * (forecast.timeline.length - 1));
-  forecastTime.value = String(index);
-  setForecastMode();
+  const x = (event.clientX - bounds.left) / bounds.width * forecastCanvas.width;
+  const y = (event.clientY - bounds.top) / bounds.height * forecastCanvas.height;
+  const values = forecast.timeline.map(forecastHeight);
+  const minimum = Math.floor(Math.min(...values) * 2) / 2;
+  const maximum = Math.ceil(Math.max(...values) * 2) / 2;
+  const verticalRange = Math.max(maximum - minimum, 0.5);
+  const left = 43;
+  const right = forecastCanvas.width - 12;
+  const top = 12;
+  const bottom = forecastCanvas.height - 25;
+  let closestTide = null;
+  for (const tide of forecast.extremes) {
+    const tideX = left + tide.index / Math.max(values.length - 1, 1) * (right - left);
+    const tideY = bottom - (values[tide.index] - minimum) / verticalRange * (bottom - top);
+    const distance = Math.hypot(
+      (x - tideX) * bounds.width / forecastCanvas.width,
+      (y - tideY) * bounds.height / forecastCanvas.height
+    );
+    if (distance <= 12 && (!closestTide || distance < closestTide.distance)) {
+      closestTide = {index: tide.index, distance};
+    }
+  }
+  if (closestTide) {
+    selectForecastIndex(closestTide.index);
+    return;
+  }
+  const fraction = clamp((x - left) / (right - left), 0, 1);
+  selectForecastIndex(Math.round(fraction * (forecast.timeline.length - 1)));
 });
+for (const button of [nextHighTideButton, nextLowTideButton]) {
+  button.addEventListener('click', () => {
+    if (button.dataset.index) selectForecastIndex(Number(button.dataset.index));
+  });
+}
 useForecastButton.addEventListener('click', setForecastMode);
 manualModeButton.addEventListener('click', setManualMode);
 document.querySelectorAll('[data-level]').forEach(button => {
@@ -896,5 +951,8 @@ if (window.location.protocol === 'file:') {
   loadSurface('filtered');
   loadForecast();
   loadEnvironmentAgencyReading();
-  setInterval(loadEnvironmentAgencyReading, LIVE_REFRESH_MS);
+  setInterval(() => {
+    loadEnvironmentAgencyReading();
+    updateTideQuickButtons();
+  }, LIVE_REFRESH_MS);
 }

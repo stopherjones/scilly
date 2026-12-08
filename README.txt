@@ -1,10 +1,10 @@
-BRYHER TIDAL ATLAS – PROTOTYPE 0.7
+BRYHER TIDAL ATLAS – PROTOTYPE 0.8
 
 CONTENTS
-- index.html : interactive nine-tile map and GitHub Pages entry point
-- bryher_tidal_atlas.js : map rendering, ASCII grid loader and controls
+- index.html : interactive cropped-area map and GitHub Pages entry point
+- bryher_tidal_atlas.js : map rendering, cropped ASCII grid loader and controls
 - serve_bryher_atlas.py : optional local static web server
-- data/lidar/ : filtered and alternate 1m ASCII elevation grids
+- data/lidar/ : filtered and alternate cropped 1m ASCII elevation grids
 - metadata/lidar/ : source metadata for each grid
 
 RUNNING LOCALLY
@@ -22,10 +22,8 @@ local server only serves files.
 PUBLISHING ON GITHUB PAGES
 The included .github/workflows/pages.yml deploys the static site from the
 repository's default branch. In the GitHub repository, open Settings > Pages
-and set the build and deployment source to GitHub Actions. The workflow copies
-only the runtime assets into the published site, excluding unused large
-LiDAR .txt sidecar files. No Python server or API credentials are required
-after deploy.
+and set the build and deployment source to GitHub Actions. The workflow copies only the runtime assets into the published site. No Python
+server or API credentials are required after deploy.
 The map uses relative paths for its script, grids, and metadata, so it works
 from a GitHub Pages project-site subpath as well as a root site.
 
@@ -81,13 +79,22 @@ WHAT CHANGED IN V0.7
 - The Environment Agency API typically lags by 15–30 minutes and is available
   under the Open Government Licence.
 
+WHAT CHANGED IN V0.8
+- Crop both elevation surfaces to the approximate area marked on the map image,
+  about 1.53 km by 1.91 km (British National Grid cell-center bounds:
+  easting 87685.5–89215.5 m, northing 13679.5–15584.5 m).
+- Replace the nine full survey grids and their text sidecars with two cropped
+  grids; retain source metadata links for the contributing tiles.
+- Put the latest Environment Agency mAOD observation above the forecast.
+- Add next-high/next-low shortcuts and clickable high/low markers to the
+  seven-day forecast chart.
+
 GEOGRAPHIC LIMITATIONS
-The mosaic covers the nine supplied 1km survey tiles SV8713–SV8915; it is not
-the complete island. The Bar / Anneka's Quay and Church Quay labels are
-approximate reference positions. Church Quay and All Saints' Church sit at or
-just beyond the southern edge of tile SV8815; their symbols are drawn at the
-nearest visible map edge. Feature coordinates should be checked against
-authoritative mapping before a full-island release.
+The cropped map covers an approximate 1.53 km by 1.91 km area within the nine
+supplied 1km survey tiles SV8713–SV8915; it is not the complete island. The
+Bar / Anneka's Quay and Church Quay labels are approximate reference
+positions. Feature coordinates should be checked against authoritative
+mapping before a full-island release.
 
 NEXT FULL-ISLAND PROJECT
 To extend beyond the available nine tiles:
