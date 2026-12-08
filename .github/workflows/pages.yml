@@ -29,6 +29,7 @@ jobs:
         run: |
           mkdir -p _site/data/lidar
           cp index.html bryher_tidal_atlas.js conditions_nonOGL.txt _site/
+          cp data/pois.json _site/data/
           cp data/lidar/*.asc _site/data/lidar/
           cp -R metadata _site/
           touch _site/.nojekyll

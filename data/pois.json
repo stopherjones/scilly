@@ -1,0 +1,106 @@
+{
+  "coordinateSystem": "EPSG:27700",
+  "features": [
+    {
+      "id": "bar-annekas-quay",
+      "name": "Bar / Anneka's Quay",
+      "category": "quay",
+      "island": "Bryher",
+      "easting": 88283,
+      "northing": 15263,
+      "labelOffset": {"x": 16, "y": -17},
+      "source": "https://www.openstreetmap.org/node/2132421394"
+    },
+    {
+      "id": "church-quay",
+      "name": "Church Quay",
+      "category": "quay",
+      "island": "Bryher",
+      "easting": 88123,
+      "northing": 14942,
+      "labelOffset": {"x": 16, "y": 17},
+      "source": "https://www.openstreetmap.org/node/2132421400",
+      "sourceNote": "Position uses the mapped higher-tide quay terminal."
+    },
+    {
+      "id": "new-grimsby-quay",
+      "name": "New Grimsby Quay",
+      "category": "quay",
+      "island": "Tresco",
+      "easting": 88728,
+      "northing": 15231,
+      "labelOffset": {"x": 16, "y": -17},
+      "source": "https://www.openstreetmap.org/way/62032319"
+    },
+    {
+      "id": "watch-hill",
+      "name": "Watch Hill",
+      "category": "hill",
+      "island": "Bryher",
+      "easting": 88000,
+      "northing": 15234,
+      "labelOffset": {"x": -16, "y": -17},
+      "source": "https://www.openstreetmap.org/node/380756977"
+    },
+    {
+      "id": "abbey-hill",
+      "name": "Abbey Hill",
+      "category": "hill",
+      "island": "Tresco",
+      "easting": 89044,
+      "northing": 14311,
+      "labelOffset": {"x": -16, "y": -17},
+      "source": "https://www.openstreetmap.org/node/380756977"
+    },
+    {
+      "id": "samson-hill",
+      "name": "Samson Hill",
+      "category": "hill",
+      "island": "Bryher",
+      "easting": 87919,
+      "northing": 14249,
+      "labelOffset": {"x": 16, "y": -17},
+      "source": "https://www.openstreetmap.org/node/380749164"
+    },
+    {
+      "id": "plumb-island",
+      "name": "Plumb Island",
+      "category": "island",
+      "easting": 88652.5,
+      "northing": 14863.5,
+      "labelOffset": {"x": 16, "y": -17},
+      "gridReference": "SV 88652 14863",
+      "source": "User-supplied OS grid reference"
+    },
+    {
+      "id": "merrick-island",
+      "name": "Merrick Island",
+      "category": "island",
+      "easting": 88415.5,
+      "northing": 14757.5,
+      "labelOffset": {"x": 16, "y": -17},
+      "gridReference": "SV 88415 14757",
+      "source": "User-supplied OS grid reference"
+    },
+    {
+      "id": "new-inn",
+      "name": "New Inn",
+      "category": "pub",
+      "island": "Tresco",
+      "easting": 88925,
+      "northing": 15272,
+      "labelOffset": {"x": 16, "y": -17},
+      "source": "https://www.openstreetmap.org/way/232404446"
+    },
+    {
+      "id": "fraggle-rock",
+      "name": "Fraggle Rock",
+      "category": "pub",
+      "island": "Bryher",
+      "easting": 88037,
+      "northing": 15422,
+      "labelOffset": {"x": 16, "y": -17},
+      "source": "https://www.openstreetmap.org/way/232404446"
+    }
+  ]
+}

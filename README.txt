@@ -1,15 +1,16 @@
-BRYHER TIDAL ATLAS – PROTOTYPE 0.8
+TRESCO CHANNEL TIDE VIEWER – PROTOTYPE 0.9
 
 CONTENTS
 - index.html : interactive cropped-area map and GitHub Pages entry point
 - bryher_tidal_atlas.js : map rendering, cropped ASCII grid loader and controls
 - serve_bryher_atlas.py : optional local static web server
-- data/lidar/ : filtered and alternate cropped 1m ASCII elevation grids
-- metadata/lidar/ : source metadata for each grid
+- data/pois.json : cropped map points of interest in British National Grid
+- data/lidar/ : cropped 1m ASCII elevation grids (the viewer uses Alternate)
+- metadata/lidar/ : source metadata records for the survey grids
 
 RUNNING LOCALLY
-The map loads its grids and metadata over HTTP, so do not open index.html as a
-file. For a local preview, from this directory run:
+The map loads its elevation and points-of-interest data over HTTP, so do not
+open index.html as a file. For a local preview, from this directory run:
 
   python serve_bryher_atlas.py
 
@@ -56,10 +57,9 @@ WHAT CHANGED IN V0.5
 - Scrub the forecast timeline, chart tide height, and play forecast time against
   the elevation map.
 - Convert LAT forecast heights to mAOD using the configured offset. Edit the
-  LAT_ZERO_MAOD constant near the top of bryher_tidal_atlas.js to change it;
-  the on-page conversion label updates automatically. Verify the value against
-  authoritative datum records before relying on mapped levels.
-- Keep the map's manual mAOD control available alongside forecast mode.
+  LAT_ZERO_MAOD constant near the top of bryher_tidal_atlas.js to change it.
+  Verify the value against authoritative datum records before relying on
+  mapped levels.
 
 WHAT CHANGED IN V0.6
 - Add elevation, hybrid, and satellite imagery basemap options.
@@ -84,10 +84,30 @@ WHAT CHANGED IN V0.8
   about 1.53 km by 1.91 km (British National Grid cell-center bounds:
   easting 87685.5–89215.5 m, northing 13679.5–15584.5 m).
 - Replace the nine full survey grids and their text sidecars with two cropped
-  grids; retain source metadata links for the contributing tiles.
+  grids; retain source metadata records for the contributing tiles.
 - Put the latest Environment Agency mAOD observation above the forecast.
 - Add next-high/next-low shortcuts and clickable high/low markers to the
   seven-day forecast chart.
+
+WHAT CHANGED IN V0.9
+- Move quay and church annotations into data/pois.json and add named hills and
+  islands; positions use British National Grid (EPSG:27700).
+- Keep POI categories and label offsets editable in the data file, independent
+  of the map rendering code.
+- Publish POI data with the static site. OSM-derived locations are credited to
+  OpenStreetMap contributors; Plumb and Merrick Island use supplied grid
+  references.
+
+CURRENT UI
+- Show the Alternate elevation grid only; the surface picker and map legend
+  have been removed.
+- Keep basemap selection at the top of the side card, followed by the live
+  Environment Agency reading and seven-day forecast.
+- Forecast selection and playback update the mapped water level. The live
+  reading can also be applied with its button; the manual height slider and
+  quick-level controls are no longer shown.
+- Keep map points of interest and chart high/low tide shortcuts; loading
+  success messages are hidden while errors remain visible.
 
 GEOGRAPHIC LIMITATIONS
 The cropped map covers an approximate 1.53 km by 1.91 km area within the nine

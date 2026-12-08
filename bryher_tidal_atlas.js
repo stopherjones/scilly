@@ -1,15 +1,10 @@
-const SOURCE_TILE_IDS = [
-  'SV8713', 'SV8813', 'SV8913',
-  'SV8714', 'SV8814', 'SV8914',
-  'SV8715', 'SV8815', 'SV8915'
-];
 // Crop bounds are 1 m cell offsets in the original 3 km mosaic.
 const CROP_WIDTH = 1531;
 const CROP_HEIGHT = 1906;
-const CROP_COL_START = 690;
-const CROP_ROW_START = 420;
 const CROP_X = 87685.5;
 const CROP_Y = 13679.5;
+const CROP_EASTING_MAX = CROP_X + CROP_WIDTH - 1;
+const CROP_NORTHING_MAX = CROP_Y + CROP_HEIGHT - 1;
 const GRID_WIDTH = Math.floor((CROP_WIDTH - 1) / 2) + 1;
 const GRID_HEIGHT = Math.floor((CROP_HEIGHT - 1) / 2) + 1;
 const OUTPUT_WIDTH = 1200;
@@ -38,10 +33,7 @@ const IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_
     format: 'jpg',
     f: 'image'
   });
-const SURFACES = {
-  filtered: {label: 'Filtered', suffix: 'abf'},
-  alternate: {label: 'Alternate', suffix: 'abu'}
-};
+const ACTIVE_SURFACE = {suffix: 'abu'};
 
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d', {willReadFrequently: true});
@@ -53,13 +45,11 @@ const contourCanvas = document.createElement('canvas');
 contourCanvas.width = OUTPUT_WIDTH;
 contourCanvas.height = OUTPUT_HEIGHT;
 const contourCtx = contourCanvas.getContext('2d');
-const sourceSelect = document.getElementById('source');
 const basemapSelect = document.getElementById('basemap');
 const basemapStatus = document.getElementById('basemapStatus');
 const imageryCredit = document.getElementById('imageryCredit');
 const loadStatus = document.getElementById('loadStatus');
-const surfaceLabel = document.getElementById('surfaceLabel');
-const metadataLinks = document.getElementById('metadataLinks');
+const poiStatus = document.getElementById('poiStatus');
 const forecastCanvas = document.getElementById('forecastChart');
 const forecastCtx = forecastCanvas.getContext('2d');
 const forecastTime = document.getElementById('forecastTime');
@@ -72,35 +62,78 @@ const liveTrend = document.getElementById('liveTrend');
 const liveStatus = document.getElementById('liveStatus');
 const refreshLiveReadingButton = document.getElementById('refreshLiveReading');
 const useLiveReadingButton = document.getElementById('useLiveReading');
-const datumOffsetLabel = document.getElementById('datumOffset');
-const mapMode = document.getElementById('mapMode');
-const useForecastButton = document.getElementById('useForecast');
-const manualModeButton = document.getElementById('manualMode');
 const playButton = document.getElementById('play');
 const stopButton = document.getElementById('stop');
 let elevation = null;
+let pointsOfInterest = [];
 let forecast = null;
+let mapLevel = 1;
 let liveReading = null;
 let liveReadingLoading = false;
 let forecastTimezone = 'Europe/London';
-let forecastMode = false;
-let activeSurface = 'filtered';
 let activeBasemap = 'elevation';
 let imageryLoaded = false;
 let imageryPromise = null;
 let playing = false;
 let timer = null;
-let showQuays = true;
-let showLandmarks = true;
-let showNames = true;
 
 canvas.width = OUTPUT_WIDTH;
 canvas.height = OUTPUT_HEIGHT;
-datumOffsetLabel.textContent = LAT_ZERO_MAOD.toFixed(2);
 
 function setStatus(message, isError) {
-  loadStatus.textContent = message;
+  loadStatus.textContent = isError ? message : '';
+  loadStatus.hidden = !isError;
   loadStatus.classList.toggle('error', Boolean(isError));
+}
+
+async function loadPointsOfInterest() {
+  poiStatus.classList.remove('error');
+  poiStatus.hidden = true;
+  try {
+    const response = await fetch('data/pois.json');
+    if (!response.ok) {
+      throw new Error(`Could not load data/pois.json (HTTP ${response.status}).`);
+    }
+    const result = await response.json();
+    const features = result.features;
+    const validCategories = new Set(['quay', 'hill', 'island', 'pub']);
+    if (
+      result.coordinateSystem !== 'EPSG:27700' ||
+      !Array.isArray(features) ||
+      features.length === 0 ||
+      features.some(feature =>
+        !feature ||
+        typeof feature.id !== 'string' ||
+        typeof feature.name !== 'string' ||
+        !validCategories.has(feature.category) ||
+        !Number.isFinite(feature.easting) ||
+        !Number.isFinite(feature.northing) ||
+        feature.easting < CROP_X ||
+        feature.easting > CROP_EASTING_MAX ||
+        feature.northing < CROP_Y ||
+        feature.northing > CROP_NORTHING_MAX ||
+        !feature.labelOffset ||
+        !Number.isFinite(feature.labelOffset.x) ||
+        !Number.isFinite(feature.labelOffset.y) ||
+        typeof feature.source !== 'string'
+      )
+    ) {
+      throw new Error('The points-of-interest file contains an invalid coordinate system or feature.');
+    }
+
+    pointsOfInterest = features;
+    canvas.setAttribute(
+      'aria-label',
+      `Cropped elevation map. Points of interest: ${features.map(feature => feature.name).join(', ')}.`
+    );
+    poiStatus.textContent = '';
+    render();
+  } catch (error) {
+    poiStatus.textContent = `${error.message} Check the points-of-interest data file.`;
+    poiStatus.hidden = false;
+    poiStatus.classList.add('error');
+    console.error('Unable to load points of interest:', error);
+  }
 }
 
 function formatForecastTime(value, options) {
@@ -127,14 +160,12 @@ function updateForecastSelection() {
   const sample = forecast.timeline[index];
   if (!sample) return;
   const mapHeight = forecastHeight(sample);
+  mapLevel = mapHeight;
   forecastAt.textContent =
     `${formatForecastTime(sample.time, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'})} · ` +
     `${sample.level.toFixed(2)} m LAT · ${mapHeight.toFixed(2)} mAOD`;
   drawForecastChart();
-  if (forecastMode) {
-    document.getElementById('level').value = mapHeight.toFixed(2);
-    render();
-  }
+  render();
 }
 
 function updateTideQuickButtons() {
@@ -157,24 +188,7 @@ function updateTideQuickButtons() {
 
 function selectForecastIndex(index) {
   forecastTime.value = String(index);
-  setForecastMode();
-}
-
-function setForecastMode() {
-  if (!forecast) return;
-  forecastMode = true;
-  useForecastButton.setAttribute('aria-pressed', 'true');
-  manualModeButton.setAttribute('aria-pressed', 'false');
-  mapMode.textContent = `Showing St Mary’s forecast in mAOD using 0 m LAT = ${LAT_ZERO_MAOD.toFixed(2)} mAOD.`;
   updateForecastSelection();
-}
-
-function setManualMode() {
-  if (playing) stop();
-  forecastMode = false;
-  useForecastButton.setAttribute('aria-pressed', 'false');
-  manualModeButton.setAttribute('aria-pressed', 'true');
-  mapMode.textContent = 'Manual map height in mAOD; choose “Use forecast” to sync with St Mary’s.';
 }
 
 function drawForecastChart() {
@@ -251,11 +265,11 @@ function drawForecastChart() {
 }
 
 async function loadForecast() {
-  useForecastButton.disabled = true;
   playButton.disabled = true;
   stopButton.disabled = true;
   forecastStatus.classList.remove('error');
-  forecastStatus.textContent = 'Loading St Mary’s harmonic prediction…';
+  forecastStatus.textContent = '';
+  forecastStatus.hidden = true;
   try {
     const response = await fetch(FORECAST_API_URL);
     if (!response.ok) {
@@ -308,14 +322,12 @@ async function loadForecast() {
     forecastTime.max = String(timeline.length - 1);
     forecastTime.value = String(nearestIndex);
     updateTideQuickButtons();
-    useForecastButton.disabled = false;
     playButton.disabled = false;
     stopButton.disabled = false;
-    forecastStatus.textContent =
-      `Loaded ${timeline.length} ten-minute predictions for ${result.station.name} (${forecastTimezone}); heights are relative to ${result.datum}.`;
-    setForecastMode();
+    updateForecastSelection();
   } catch (error) {
     forecastStatus.textContent = `${error.message} Check your internet connection and the OpenWaters service.`;
+    forecastStatus.hidden = false;
     forecastStatus.classList.add('error');
     console.error('Unable to load the St Mary’s tide forecast:', error);
   }
@@ -326,6 +338,7 @@ async function loadEnvironmentAgencyReading() {
   liveReadingLoading = true;
   refreshLiveReadingButton.disabled = true;
   liveStatus.classList.remove('error');
+  liveStatus.hidden = false;
   liveStatus.textContent = liveReading
     ? 'Refreshing the Environment Agency reading…'
     : 'Loading the Environment Agency reading…';
@@ -359,28 +372,20 @@ async function loadEnvironmentAgencyReading() {
       throw new Error('The Environment Agency returned unexpected station or mAOD reading data.');
     }
 
-    liveReading = {value: reading.value, time: reading.dateTime};
+    liveReading = {value: reading.value};
     liveLevel.textContent = `${reading.value.toFixed(2)} mAOD`;
     liveTrend.textContent = 'Latest 15-minute mean · observed at St Mary’s';
-    const levelInput = document.getElementById('level');
-    const isInRange =
-      reading.value >= Number(levelInput.min) &&
-      reading.value <= Number(levelInput.max);
-    useLiveReadingButton.disabled = !isInRange;
+    useLiveReadingButton.disabled = false;
     const ageMinutes = Math.max(0, Math.floor((Date.now() - Date.parse(reading.dateTime)) / 60000));
-    const rangeNote = isInRange
-      ? ''
-      : ' This reading is outside the map control range and cannot be applied.';
-    const ageNote = ageMinutes > 30
-      ? ` The latest available sample is ${ageMinutes} minutes old.`
-      : '';
+    const ageNote = ` The latest available sample is ${ageMinutes} minutes old.`;
     liveStatus.textContent =
       `Latest sample: ${formatUtcTime(reading.dateTime, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'})}. ` +
-      `The API usually lags 15–30 minutes; refreshes every 5 minutes.${ageNote}${rangeNote}`;
+      `The API usually lags 15–30 minutes; refreshes every 5 minutes.${ageNote}`;
   } catch (error) {
     liveStatus.textContent = liveReading
       ? `${error.message} Showing the previous gauge reading.`
       : `${error.message} Check your internet connection and the Environment Agency service.`;
+    liveStatus.hidden = false;
     liveStatus.classList.add('error');
     console.error('Unable to load the Environment Agency St Mary’s gauge:', error);
   } finally {
@@ -504,25 +509,11 @@ function buildContours(grid) {
   }
 }
 
-function setMetadataLinks(surface) {
-  const {suffix} = SURFACES[surface];
-  metadataLinks.replaceChildren();
-  for (const tileId of SOURCE_TILE_IDS) {
-    const link = document.createElement('a');
-    link.href = `metadata/lidar/${tileId}_20150618${suffix}.asc.xml`;
-    link.textContent = tileId;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    metadataLinks.append(link);
-  }
-}
-
-async function loadSurface(surface) {
-  const {label} = SURFACES[surface];
-  sourceSelect.disabled = true;
-  setStatus(`Loading the cropped ${label.toLowerCase()} elevation grid…`);
+async function loadSurface() {
+  const {suffix} = ACTIVE_SURFACE;
+  setStatus('', false);
   try {
-    const filename = `bryher_channel_20150618${SURFACES[surface].suffix}.asc`;
+    const filename = `bryher_channel_20150618${suffix}.asc`;
     const response = await fetch(`data/lidar/${filename}`);
     if (!response.ok) {
       throw new Error(`Could not load data/lidar/${filename} (HTTP ${response.status}).`);
@@ -559,25 +550,18 @@ async function loadSurface(surface) {
     }
 
     elevation = nextElevation;
-    activeSurface = surface;
-    surfaceLabel.textContent = `${label} elevation · cropped to the marked area`;
-    setMetadataLinks(surface);
     buildContours(elevation);
     render();
-    setStatus(`Loaded the cropped ${label.toLowerCase()} survey grid from data/lidar.`);
+    setStatus('', false);
   } catch (error) {
-    sourceSelect.value = activeSurface;
-    setStatus(`${error.message} Serve or host this page over HTTP/HTTPS so it can read data/ and metadata/.`, true);
+    setStatus(`${error.message} Serve or host this page over HTTP/HTTPS so it can read data/.`, true);
     console.error('Unable to load the elevation mosaic:', error);
-  } finally {
-    sourceSelect.disabled = false;
   }
 }
 
 function render() {
   if (!elevation) return;
-  const level = Number(document.getElementById('level').value);
-  document.getElementById('levelText').textContent = `${level >= 0 ? '+' : ''}${level.toFixed(2)} mAOD`;
+  const level = mapLevel;
   const image = terrainCtx.createImageData(OUTPUT_WIDTH, OUTPUT_HEIGHT);
   const pixels = image.data;
   const sampleScaleX = (GRID_WIDTH - 1) / (OUTPUT_WIDTH - 1);
@@ -703,9 +687,6 @@ async function setBasemap(mode) {
     activeBasemap = 'elevation';
     basemapSelect.value = 'elevation';
     imageryCredit.hidden = true;
-    document.querySelectorAll('[data-elevation-key]').forEach(key => {
-      key.hidden = false;
-    });
     canvas.style.backgroundImage = 'none';
     basemapStatus.textContent = `${error.message} Check the internet connection and try again.`;
     basemapStatus.classList.add('error');
@@ -715,7 +696,6 @@ async function setBasemap(mode) {
 }
 
 function drawLabel(text, x, y, align = 'left') {
-  if (!showNames) return;
   ctx.save();
   ctx.font = '600 16px ui-sans-serif,system-ui';
   ctx.textAlign = align;
@@ -734,71 +714,83 @@ function drawLabel(text, x, y, align = 'left') {
   ctx.restore();
 }
 
-function drawQuay(x, y, label, dx, dy) {
+function drawPointOfInterest(feature) {
+  const scaleX = (OUTPUT_WIDTH - 1) / (CROP_WIDTH - 1);
+  const scaleY = (OUTPUT_HEIGHT - 1) / (CROP_HEIGHT - 1);
+  const x = (feature.easting - CROP_X) * scaleX;
+  const y = (CROP_NORTHING_MAX - feature.northing) * scaleY;
+  const colors = {
+    quay: '#315e6b',
+    hill: '#756044',
+    island: '#397e91',
+    pub: '#8c4f36'
+  };
+  const color = colors[feature.category];
+
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = '#f8f4e9';
-  ctx.strokeStyle = '#315e6b';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = '#315e6b';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(-7, 1);
-  ctx.lineTo(7, 1);
-  ctx.moveTo(-4, -5);
-  ctx.lineTo(-4, 7);
-  ctx.moveTo(4, -5);
-  ctx.lineTo(4, 7);
-  ctx.stroke();
-  ctx.restore();
-  if (showNames) drawLabel(label, x + dx, y + dy, dx < 0 ? 'right' : 'left');
-}
-
-function drawLandmark(x, y, symbol, label, dx, dy) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = '#fffaf0';
-  ctx.strokeStyle = '#756044';
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.arc(0, 0, 10, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#756044';
-  ctx.font = 'bold 15px Georgia';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(symbol, 0, 1);
+  ctx.fillStyle = color;
+  if (feature.category === 'quay') {
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, 1);
+    ctx.lineTo(6, 1);
+    ctx.moveTo(-3, -5);
+    ctx.lineTo(-3, 6);
+    ctx.moveTo(3, -5);
+    ctx.lineTo(3, 6);
+    ctx.stroke();
+  } else if (feature.category === 'hill') {
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(6, 5);
+    ctx.lineTo(-6, 5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (feature.category === 'island') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-4, -5);
+    ctx.lineTo(-3, 5);
+    ctx.lineTo(3, 5);
+    ctx.lineTo(4, -5);
+    ctx.moveTo(4, -3);
+    ctx.lineTo(6, -3);
+    ctx.lineTo(6, 2);
+    ctx.lineTo(4, 2);
+    ctx.moveTo(-3, -1);
+    ctx.lineTo(4, -1);
+    ctx.stroke();
+  }
   ctx.restore();
-  if (showNames) drawLabel(label, x + dx, y + dy, dx < 0 ? 'right' : 'left');
+  const {labelOffset} = feature;
+  drawLabel(
+    feature.name,
+    x + labelOffset.x,
+    y + labelOffset.y,
+    labelOffset.x < 0 ? 'right' : 'left'
+  );
 }
 
 function drawMapFurniture() {
   ctx.save();
-  const scaleX = (OUTPUT_WIDTH - 1) / (GRID_WIDTH - 1);
-  const scaleY = (OUTPUT_HEIGHT - 1) / (GRID_HEIGHT - 1);
-  const tileX = 1000 / 2;
-  const mapPoint = (x, y) => ({
-    x: (tileX + x / 2 - CROP_COL_START / 2) * scaleX,
-    y: (y / 2 - CROP_ROW_START / 2) * scaleY
-  });
-
-  if (showQuays) {
-    const barQuay = mapPoint(287, 674);
-    const churchQuay = mapPoint(131, 998);
-    drawQuay(barQuay.x, barQuay.y, 'Bar / Anneka’s Quay', 18, -24);
-    drawQuay(churchQuay.x, churchQuay.y, 'Church Quay', 18, -27);
-  }
-  if (showLandmarks) {
-    const church = mapPoint(8, 998);
-    drawLandmark(church.x, church.y, '✚', 'All Saints’ Church', 18, -55);
+  const scaleX = (OUTPUT_WIDTH - 1) / (CROP_WIDTH - 1);
+  for (const feature of pointsOfInterest) {
+    drawPointOfInterest(feature);
   }
 
-  const scaleLength = 50 * scaleX;
+  const scaleLength = 100 * scaleX;
   ctx.fillStyle = 'rgba(250,247,239,.86)';
   ctx.fillRect(22, OUTPUT_HEIGHT - 76, scaleLength + 60, 54);
   ctx.strokeStyle = '#655b49';
@@ -840,18 +832,10 @@ function stop() {
   playButton.textContent = '▶ Play';
 }
 
-document.getElementById('level').addEventListener('input', () => {
-  setManualMode();
-  render();
-});
 basemapSelect.addEventListener('change', event => {
   const mode = event.target.value;
-  document.querySelectorAll('[data-elevation-key]').forEach(key => {
-    key.hidden = mode === 'satellite';
-  });
   setBasemap(mode);
 });
-sourceSelect.addEventListener('change', event => loadSurface(event.target.value));
 forecastTime.addEventListener('input', updateForecastSelection);
 forecastCanvas.addEventListener('click', event => {
   if (!forecast) return;
@@ -890,18 +874,8 @@ for (const button of [nextHighTideButton, nextLowTideButton]) {
     if (button.dataset.index) selectForecastIndex(Number(button.dataset.index));
   });
 }
-useForecastButton.addEventListener('click', setForecastMode);
-manualModeButton.addEventListener('click', setManualMode);
-document.querySelectorAll('[data-level]').forEach(button => {
-  button.addEventListener('click', () => {
-    setManualMode();
-    document.getElementById('level').value = button.dataset.level;
-    render();
-  });
-});
 document.getElementById('play').addEventListener('click', () => {
   if (playing || !forecast) return;
-  setForecastMode();
   playing = true;
   playButton.textContent = 'Ⅱ Playing';
   timer = setInterval(() => {
@@ -918,37 +892,25 @@ stopButton.addEventListener('click', stop);
 refreshLiveReadingButton.addEventListener('click', loadEnvironmentAgencyReading);
 useLiveReadingButton.addEventListener('click', () => {
   if (!liveReading || useLiveReadingButton.disabled) return;
-  const levelInput = document.getElementById('level');
-  setManualMode();
-  levelInput.value = String(liveReading.value);
-  render();
-  mapMode.textContent =
-    `Map set to the St Mary’s Environment Agency reading at ${formatUtcTime(liveReading.time, {hour: '2-digit', minute: '2-digit', timeZoneName: 'short'})} mAOD. Choose “Use forecast” to return to the prediction.`;
-});
-document.getElementById('toggleQuays').addEventListener('click', event => {
-  showQuays = !showQuays;
-  event.currentTarget.setAttribute('aria-pressed', showQuays);
-  render();
-});
-document.getElementById('toggleLandmarks').addEventListener('click', event => {
-  showLandmarks = !showLandmarks;
-  event.currentTarget.setAttribute('aria-pressed', showLandmarks);
-  render();
-});
-document.getElementById('toggleNames').addEventListener('click', event => {
-  showNames = !showNames;
-  event.currentTarget.setAttribute('aria-pressed', showNames);
+  if (playing) stop();
+  mapLevel = liveReading.value;
   render();
 });
 
 if (window.location.protocol === 'file:') {
-  setStatus('Serve this project over HTTP to load the ASCII grids and metadata (see README.txt).', true);
+  setStatus('Serve this project over HTTP to load the ASCII grids (see README.txt).', true);
+  poiStatus.textContent = 'Serve this project over HTTP to load the points-of-interest data.';
+  poiStatus.hidden = false;
+  poiStatus.classList.add('error');
   forecastStatus.textContent = 'Serve this project with “python serve_bryher_atlas.py” to load the St Mary’s forecast.';
+  forecastStatus.hidden = false;
   forecastStatus.classList.add('error');
   liveStatus.textContent = 'Serve this project with “python serve_bryher_atlas.py” to load the live gauge.';
+  liveStatus.hidden = false;
   liveStatus.classList.add('error');
 } else {
-  loadSurface('filtered');
+  loadSurface();
+  loadPointsOfInterest();
   loadForecast();
   loadEnvironmentAgencyReading();
   setInterval(() => {
