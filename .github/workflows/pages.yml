@@ -1,3 +1,4 @@
+
 name: Deploy Bryher Tidal Atlas
 
 on:
@@ -15,16 +16,22 @@ jobs:
   deploy:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
+
     permissions:
       contents: read
       pages: write
       id-token: write
+      actions: read
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/configure-pages@v5
+
       - name: Assemble static site
         run: |
           mkdir -p _site/data/lidar
@@ -33,8 +40,14 @@ jobs:
           cp data/lidar/*.asc _site/data/lidar/
           cp -R metadata _site/
           touch _site/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages
           path: _site
-      - id: deployment
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
