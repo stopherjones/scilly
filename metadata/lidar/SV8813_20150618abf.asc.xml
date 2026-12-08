@@ -1,0 +1,197 @@
+<metadata>
+	<idinfo>
+	  <ccoinfo>
+		<lidartyp>Filtered</lidartyp>
+		<coastgrp>out of bounds</coastgrp>
+		<geogkw>out of bounds</geogkw>
+		<manunit>out of bounds</manunit>
+		<cell>11</cell>
+		<survey>
+		  <lidar>
+			<lidarman>Leica</lidarman>
+			<instmod>Chiroptera II</instmod>
+			<avflhgt>400</avflhgt>
+			<swathwd>185</swathwd>
+			<gridsize>1</gridsize>
+			<unelrea>mAOD</unelrea>
+			<unelret>mAOD</unelret>
+		  </lidar>
+		</survey>
+	  </ccoinfo>
+	  <citation>
+		<citeinfo>
+		  <origin>Channel Coastal Observatory</origin>
+		  <pubdate>20161206</pubdate>
+		  <title>LIDAR data</title>
+		  <geoform>Filtered</geoform>
+		  <onlink>http://www.channelcoast.org</onlink>
+		  <protitle>Southwest Regional Coastal Monitoring Programme</protitle>
+		  <proorg>Channel Coast Observatory</proorg>
+		</citeinfo>
+	  </citation>
+	  <descript>
+		<abstract>
+Channel Coastal Observatory
+LIDAR data
+Filtered
+20161206
+
+</abstract>
+		<purpose>Information for SMP, general coastal management and particular schemes such as saltmarsh studies, soft cliff movements, beach processes.</purpose>
+                <copyrght>Teignbridge District Council</copyrght><ackn>Data/image courtesy of the Southwest Regional Coastal Monitoring Programme</ackn><licence>The data sets are supplied under the Open Government Licence. The terms of the Licence can be found at: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/. The data sets must not be used for navigation or in the creation of navigational products. If you reuse any of the data, you must acknowledge the source using the acknowledgement given in this metadata form.</licence>
+	  </descript>
+	  <timeperd>
+		<timeinfo>
+		  <rngdates>
+			<begdate>20150617</begdate>
+			<enddate>20150618</enddate>
+		  </rngdates>
+		</timeinfo>
+		<current>N/A</current>
+	  </timeperd>
+	  <status>
+		<progress>Complete</progress>
+		<update>Annual</update>
+	  </status>
+	  <spdom>
+		<bounding>
+		  <westbc>-6.34960556030273</westbc>
+		  <eastbc>-6.33475351333618</eastbc>
+		  <northbc>49.944465637207</northbc>
+		  <southbc>49.9348793029785</southbc>
+		</bounding>
+	  </spdom>
+	  <keywords>
+		<theme>
+		  <themekt>LIDAR survey, 3D, Digital Ground Modelling</themekt>
+		  <themekey>LIDAR survey, 3D, Digital Ground Modelling</themekey>
+		</theme>
+		<place>
+		  <placekt>LIDAR data</placekt>
+		  <placekey>LIDAR data</placekey>
+		</place>
+	  </keywords>
+	  <accconst>None - Public data</accconst>
+	  <useconst>http://www.channelcoast.org/?link=disclaimer.html</useconst>
+	</idinfo>
+	<dataqual>
+	  <attracc>
+		<attraccr>Report_ab_Pelydryn_20150618.pdf</attraccr>
+		<qattracc>
+		  <attraccv>0.15</attraccv>
+		  <attracce>0.06</attracce>
+		</qattracc>
+	  </attracc>
+	  <logic>Consistent</logic>
+	  <complete>Complete</complete>
+	  <lineage>
+		<procstep>
+		  <procdesc>Quality control checks</procdesc>
+		  <procdate>N/A</procdate>
+		</procstep>
+	  </lineage>
+	</dataqual>
+   <spref>
+	 <horizsys>
+	   <planar>
+		 <gridsys>
+		   <gridsysn>UK National Grid (OSGB36 ODN)</gridsysn>
+		   <othergrd>N/A</othergrd>
+		 </gridsys>
+		 <planci>
+		   <plance>row and column</plance>
+		   <coordrep>
+			 <absres>0.001</absres>
+			 <ordres>0.001</ordres>
+		   </coordrep>
+		   <plandu> metres</plandu>
+		 </planci>
+	   </planar>
+	   <planar>
+		 <mapproj>
+		   <mapprojn>Transverse Mercator</mapprojn>
+		   <transmer>
+			 <sfctrmer>0.999601272</sfctrmer>
+			 <longcm>-0.0349065850399</longcm>
+			 <latprjo>0.855211333477</latprjo>
+			 <feast>400000</feast>
+			 <fnorth>-100000</fnorth>
+		   </transmer>
+		 </mapproj>
+		 <planci>
+		   <plance>row and column</plance>
+		   <coordrep>
+			 <absres>0.001</absres>
+			 <ordres>0.001</ordres>
+		   </coordrep>
+		   <plandu> metres</plandu>
+		 </planci>
+	   </planar>
+	   <geodetic>
+		 <horizdn>OSGB36 </horizdn>
+		 <ellips>AIRY </ellips>
+		 <semiaxis>0.855211333477</semiaxis>
+		 <denflat>299.3249646</denflat>
+	   </geodetic>
+	 </horizsys>
+	 <vertdef>
+	   <depthsys>
+	 	 <depthdn>Ordnance Datum Newlyn</depthdn>
+	 	 <depthres>0.001</depthres>
+	 	 <depthdu>metres</depthdu>
+	 	 <depthem>row and column</depthem>
+	   </depthsys>
+	 </vertdef>
+<transf>OSTN02/OSGM02</transf></spref>
+	<distinfo>
+	  <distrib>                                                                                                          +
+        <cntinfo>                                                                                                   
+          <cntperp>                                                                                                 
+            <cntper>Programme Manager South West Coastal Monitoring</cntper>                                                                       
+            <cntorg>South West Coastal Monitoring</cntorg>                                                           
+          </cntperp>                                                                                                
+          <cntaddr>                                                                                                 
+            <addrtype>N/A</addrtype>                                                                                
+            <address>South West Coastal Monitoring, University of Plymouth, Drake Circus</address>
+            <city>Plymouth</city>                                                                                   
+            <state>Devon</state>                                                                                    
+            <postal>PL4 8AA</postal>                                                                                
+            <country>UK</country>                                                                                   
+          </cntaddr>                                                                                                
+          <cntvoice>+44 (0)1752 586153</cntvoice>                                                                   
+                                                                                 
+          <cntemail>coastal.observatory@plymouth.ac.uk</cntemail>                                                   
+        </cntinfo>                                                                                                  
+      </distrib>
+
+	  <distliab>N/A</distliab>
+	  <stdorder>
+		<digform>
+		  <digtinfo>
+			<formname>ASCII grid or text</formname>
+			<formcont>ASCII grid or text</formcont>
+		  </digtinfo>
+		  <digtopt>
+			<onlinopt>
+			  <computer>
+				<networka>
+				  <networkr>http://www.channelcoast.org/data_management/online_data_catalogue/metadata/search/index.php?action=view_metadata&amp;id=452378</networkr>
+				</networka>
+			  </computer>
+			  <accinstr>Register on-line as a new user</accinstr>
+			</onlinopt>
+		  </digtopt>
+		</digform>
+		<fees>Data available free of charge</fees>
+		<ordering>Download data on-line</ordering>
+	  </stdorder>
+	</distinfo>
+	<metainfo>
+	  <metd>20161206</metd>
+	  <metcolby>Pelydryn Ltd (collection), AWHC Limited (processing)</metcolby>
+	  <metcom>andquot;Please note that the survey instrument uses different frequencies for capturing topographic and bathymetric data. A seamless surface was created from the data collected by these two frequencies. Measurement standard/estimated accuracy of the bathymetry part of the data is IHO Order 1B Hydrographic data must not be used for navigational purposes. Any products derived from hydrographic data must be clearly marked with the wording andquot;andquot;Not to be used for navigational purposes.andquot;</metcom>
+	  <metstdn>FGDC Content Standard for Geospatial Metadata</metstdn>
+	  <metstdv>FGDC-STD-001-1998</metstdv>
+     <metc><cntinfo><cntperp><cntper>Programme Manager South West Coastal Monitoring</cntper><cntorg>South West Coastal Monitoring</cntorg></cntperp><cntaddr><addrtype>N/A</addrtype><address>South West Coastal Monitoring, University of Plymouth, Drake Circus</address><city>Southampton</city><state>hampshire</state><postal>SO17 1BJ</postal><country>UK</country></cntaddr><cntvoice>1234</cntvoice><cntemail>coastal.observatory@plymouth.ac.uk</cntemail></cntinfo></metc>
+	</metainfo>
+  </metadata>
